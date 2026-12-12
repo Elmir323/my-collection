@@ -1,16 +1,13 @@
-name: Android build
+name: Standalone Android APK
 on:
   workflow_dispatch:
-    inputs:
-      release_version:
-        description: 'Release version (e.g. 1.0.0); leave empty for test build'
-        required: false
-        type: string
   push:
     branches: [main]
-    tags: ['v*']
 permissions:
   contents: write
+concurrency:
+  group: standalone-android
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,44 +25,23 @@ jobs:
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           MANAGER=$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
           test -n "$MANAGER"
-          "$MANAGER" --version
           "$MANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
-      - name: Compile debug APK
-        run: gradle :app:assembleDebug
+      - name: Validate web assets
+        run: |
+          node --check app/src/main/assets/app.js
+          node --check app/src/main/assets/season.js
+      - name: Build installable APK
+        run: |
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk collection.apk
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" verify collection.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: collection-debug
-          path: app/build/outputs/apk/debug/*.apk
-      - name: Build signed release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          MANUAL_VERSION: ${{ inputs.release_version }}
-        run: |
-          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
-          export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-            KEY_ALIAS=$(keytool -J-Duser.language=en -J-Duser.country=US -list -v -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD | sed -n 's/^Alias name: //p' | head -n1)
-            test -n "$KEY_ALIAS"
-            export KEY_ALIAS
-          fi
-          VERSION="${MANUAL_VERSION:-${GITHUB_REF_NAME#v}}"
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
-          test "$MINOR" -lt 1000 && test "$PATCH" -lt 1000
-          CODE=$((10#$MAJOR * 1000000 + 10#$MINOR * 1000 + 10#$PATCH))
-          gradle :app:assembleRelease -PreleaseVersion="$VERSION" -PreleaseCode="$CODE"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk collection.apk
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
+          name: My-Collection-APK
+          path: collection.apk
+      - name: Publish APK for direct manual installation
         env:
           GH_TOKEN: ${{ github.token }}
-          MANUAL_VERSION: ${{ inputs.release_version }}
         run: |
-          TAG="v${MANUAL_VERSION:-${GITHUB_REF_NAME#v}}"
-          gh release create "$TAG" collection.apk --target "$GITHUB_SHA" --generate-notes
+          TAG="standalone-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" collection.apk --target "$GITHUB_SHA" --title "My Collection 1.0.0" --notes "Standalone Android APK. No in-app updates or signing secrets required."

@@ -1,6 +1,4 @@
 plugins { id 'com.android.application' }
-def releaseCodeValue = (providers.gradleProperty('releaseCode').getOrElse('1')).toInteger()
-def releaseVersionValue = providers.gradleProperty('releaseVersion').getOrElse('1.0.0')
 android {
  namespace 'uz.elmir.collection'
  compileSdk 35
@@ -8,18 +6,7 @@ android {
   applicationId 'uz.elmir.collection'
   minSdk 26
   targetSdk 35
-  versionCode = releaseCodeValue
-  versionName = releaseVersionValue
+  versionCode 1
+  versionName '1.0.0'
  }
- signingConfigs {
-  release {
-   if (System.getenv('KEYSTORE_PATH')) {
-    storeFile file(System.getenv('KEYSTORE_PATH'))
-    storePassword System.getenv('KEYSTORE_PASSWORD')
-    keyAlias System.getenv('KEY_ALIAS')
-    keyPassword System.getenv('KEY_PASSWORD')
-   }
-  }
- }
- buildTypes { release { if (System.getenv('KEYSTORE_PATH')) signingConfig signingConfigs.release } }
 }
