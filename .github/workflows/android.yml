@@ -52,6 +52,20 @@ jobs:
           gradle :app:assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk collection.apk
           "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" verify collection.apk
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch the actual APK on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/android-smoke.sh
       - uses: actions/upload-artifact@v4
         with:
           name: My-Collection-APK
@@ -61,4 +75,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="standalone-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" collection.apk --target "$GITHUB_SHA" --title "My Collection 1.0.1" --notes "Standalone Android APK. No in-app updates or signing secrets required."
+          cp collection.apk My-Collection-1.0.2.apk
+          gh release create "$TAG" My-Collection-1.0.2.apk --target "$GITHUB_SHA" --title "My Collection 1.0.2" --notes "Standalone Android APK. Installed and launched on Android emulator. No in-app updates or signing secrets required."
