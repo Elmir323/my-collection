@@ -30,6 +30,23 @@ jobs:
         run: |
           node --check app/src/main/assets/app.js
           node --check app/src/main/assets/season.js
+      - name: Prepare browser-compatible JavaScript
+        run: |
+          npm install --prefix "$RUNNER_TEMP/collection-test" esbuild@0.25.0 playwright-core@1.51.1
+          BIN="$RUNNER_TEMP/collection-test/node_modules/.bin/esbuild"
+          for F in app/src/main/assets/app.js app/src/main/assets/season.js; do
+            "$BIN" "$F" --target=chrome67 --format=iife --outfile="$RUNNER_TEMP/$(basename "$F").tmp"
+          done
+          # Transform without wrapping: inline UI handlers need global functions.
+          for F in app/src/main/assets/app.js app/src/main/assets/season.js; do
+            "$BIN" --target=chrome67 < "$F" > "$RUNNER_TEMP/$(basename "$F").compat"
+            cp "$RUNNER_TEMP/$(basename "$F").compat" "$F"
+          done
+      - name: Test launch and collection flow in Chromium
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/collection-test/node_modules"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          node ci/smoke.cjs
       - name: Build installable APK
         run: |
           gradle :app:assembleDebug --no-daemon
@@ -44,4 +61,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="standalone-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" collection.apk --target "$GITHUB_SHA" --title "My Collection 1.0.0" --notes "Standalone Android APK. No in-app updates or signing secrets required."
+          gh release create "$TAG" collection.apk --target "$GITHUB_SHA" --title "My Collection 1.0.1" --notes "Standalone Android APK. No in-app updates or signing secrets required."
