@@ -10,6 +10,17 @@ public class MainActivity extends Activity {
  web.setWebChromeClient(new WebChromeClient(){@Override public boolean onConsoleMessage(ConsoleMessage m){android.util.Log.e("CollectionWeb",m.message()+" at "+m.lineNumber());return true;}@Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> c,FileChooserParams p){if(picker!=null)picker.onReceiveValue(null);picker=c;try{startActivityForResult(p.createIntent(),7);}catch(Exception e){picker.onReceiveValue(null);picker=null;}return true;}});
  web.loadUrl("file:///android_asset/index.html"); verifyLaunch(0); }
  private void verifyLaunch(int attempt){if(attempt>=30||web==null)return;web.postDelayed(()->{if(isFinishing()||isDestroyed())return;web.evaluateJavascript("(window.collectionReady===true && document.querySelector('.home h1')!==null)",result->{if("true".equals(result))android.util.Log.i("CollectionLaunch","HOME_READY");else verifyLaunch(attempt+1);});},1000);}
+ private long lastHomeBack=0;
+ @Override public void onBackPressed(){
+  if(web==null){super.onBackPressed();return;}
+  web.evaluateJavascript("typeof window.collectionBack==='function' ? window.collectionBack() : false", result->{
+   if("true".equals(result)){lastHomeBack=0;return;}
+   long now=android.os.SystemClock.elapsedRealtime();
+   if(now-lastHomeBack<2000&&lastHomeBack!=0){finish();return;}
+   lastHomeBack=now;
+   android.widget.Toast.makeText(this,"Нажмите ещё раз для выхода",android.widget.Toast.LENGTH_SHORT).show();
+  });
+ }
  @Override protected void onActivityResult(int r,int c,Intent i){super.onActivityResult(r,c,i);if(r==8){if(c==RESULT_OK&&i!=null&&pendingExport!=null){try(java.io.OutputStream out=getContentResolver().openOutputStream(i.getData())){out.write(pendingExport.getBytes(java.nio.charset.StandardCharsets.UTF_8));android.widget.Toast.makeText(this,"Копия сохранена",0).show();}catch(Exception e){android.widget.Toast.makeText(this,"Не удалось сохранить копию",0).show();}}pendingExport=null;return;}if(r==7&&picker!=null){picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,i));picker=null;}}
  private static String readText(java.io.InputStream in)throws java.io.IOException{java.io.ByteArrayOutputStream b=new java.io.ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)b.write(buf,0,n);return b.toString("UTF-8");}
  @Override protected void onDestroy(){if(speech!=null)speech.shutdown();super.onDestroy();}
