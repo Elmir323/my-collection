@@ -20,8 +20,11 @@ jobs:
           gradle-version: '8.9'
       - name: Install Android SDK
         run: |
-          sdkmanager --version
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MANAGER=$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          test -n "$MANAGER"
+          "$MANAGER" --version
+          "$MANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
       - name: Compile debug APK
         run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
